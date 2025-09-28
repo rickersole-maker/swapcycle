@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SwapCycle – Student Circular Economy (Demo)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .line-clamp-1 { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+    .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  </style>
+  <!-- React + ReactDOM + Babel (for JSX in-browser) -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-gray-50">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useMemo, useState } = React;
+
+    const cls = (...xs) => xs.filter(Boolean).join(" ");
+
+    const categories = ["Books","Clothing","Electronics","Furniture","Household","Sports","Other"];
+
+    const IMPACT_FACTORS = {
+      defaultKgCO2: 2.5,
+      defaultWasteKg: 1.2,
+      defaultMoneySaved: 15,
+    };
+
+    const seedItems = [
+      { id:"b1", title:"Microeconomics (3rd ed.)", description:"Clean copy, light notes in pencil. Pick-up near library.", category:"Books", condition:"Good", campus:"ICMS Manly", image:null, createdAt: Date.now() - 1000*60*60*24*2 },
+      { id:"c1", title:"Hoodie – size M (navy)", description:"Barely worn. Happy to swap for a tote bag or coffee.", category:"Clothing", condition:"Like New", campus:"THWS Würzburg", image:null, createdAt: Date.now() - 1000*60*60*9 },
+      { id:"e1", title:"Calculator TI-30X IIS", description:"Works perfectly. Battery replaced this year.", category:"Electronics", condition:"Very Good", campus:"Uni Sydney", image:null, createdAt: Date.now() - 1000*60*60*30 },
+      { id:"f1", title:"Desk Lamp (LED)", description:"Adjustable arm, warm/cool modes. Minor scratch.", category:"Household", condition:"Good", campus:"ICMS Manly", image:null, createdAt: Date.now() - 1000*60*60*50 },
+      { id:"s1", title:"Yoga Mat", description:"Non-slip, cleaned and rolled. Free to a good home.", category:"Sports", condition:"Good", campus:"THWS Würzburg", image:null, createdAt: Date.now() - 1000*60*60*80 },
+    ];
+
+    const EmptyState = ({ title, subtitle, action }) => (
+      <div className="flex flex-col items-center justify-center text-center py-16 px-6">
+        <div className="w-16 h-16 rounded-2xl bg-gray-100 flex items-center justify-center mb-4">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden>
+            <path d="M3 7h18M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2M3 7v10a2 2 0 0 0 2 2h6" stroke="currentColor" strokeWidth="1.5"/>
+            <path d="M15 3v4M9 3v4" stroke="currentColor" strokeWidth="1.5"/>
+          </svg>
+        </div>
+        <h3 className="text-xl font-semibold mb-1">{title}</h3>
+        {subtitle && <p className="text-gray-600 max-w-md mb-4">{subtitle}</p>}
+        {action}
+      </div>
+    );
+
+    const StatCard = ({ label, value, sub }) => (
+      <div className="p-5 rounded-2xl shadow-sm bg-white border border-gray-100">
+        <div className="text-sm text-gray-500">{label}</div>
+        <div className="text-2xl font-bold mt-1">{value}</div>
+        {sub && <div className="text-xs text-gray-500 mt-2">{sub}</div>}
+      </div>
+    );
+
+    function SwapCycleApp() {
+      const [tab, setTab] = useState("home");
+      const [items, setItems] = useState(seedItems);
+      const [query, setQuery] = useState("");
+      const [cat, setCat] = useState("All");
+      const [campusFilter, setCampusFilter] = useState("All");
+      const [sort, setSort] = useState("newest");
+      const [selected, setSelected] = useState(null);
+
+      const impact = useMemo(() => {
+        const count = items.length;
+        return {
+          items: count,
+          co2: (count * IMPACT_FACTORS.defaultKgCO2).toFixed(1),
+          waste: (count * IMPACT_FACTORS.defaultWasteKg).toFixed(1),
+          money: (count * IMPACT_FACTORS.defaultMoneySaved).toFixed(0),
+        };
+      }, [items]);
+
+      const campuses = useMemo(() => {
+        const s = new Set(items.map((i) => i.campus));
+        return ["All", ...Array.from(s)];
+      }, [items]);
+
+      const filtered = useMemo(() => {
+        let x = [...items];
+        if (query.trim()) {
+          const q = query.toLowerCase();
+          x = x.filter((i) =>
+            i.title.toLowerCase().includes(q) ||
+            i.description.toLowerCase().includes(q) ||
+            i.campus.toLowerCase().includes(q)
+          );
+        }
+        if (cat !== "All") x = x.filter((i) => i.category === cat);
+        if (campusFilter !== "All") x = x.filter((i) => i.campus === campusFilter);
+        if (sort === "newest") x.sort((a, b) => b.createdAt - a.createdAt);
+        if (sort === "az") x.sort((a, b) => a.title.localeCompare(b.title));
+        return x;
+      }, [items, query, cat, campusFilter, sort]);
+
+      const [form, setForm] = useState({
+        title: "",
+        description: "",
+        category: "Books",
+        condition: "Good",
+        campus: "",
+        imageFile: null,
+        imageUrl: "",
+      });
+
+      const onAdd = (e) => {
+        e.preventDefault();
+        const id = Math.random().toString(36).slice(2);
+        const newItem = {
+          id,
+          title: form.title.trim(),
+          description: form.description.trim(),
+          category: form.category,
+          condition: form.condition,
+          campus: form.campus.trim() || "Your Campus",
+          image: form.imageUrl || null,
+          createdAt: Date.now(),
+        };
+        if (!newItem.title) return;
+        setItems((prev) => [newItem, ...prev]);
+        setForm({ title: "", description: "", category: "Books", condition: "Good", campus: "", imageFile: null, imageUrl: "" });
+        setTab("browse");
+      };
+
+      const onImage = (file) => {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => setForm((f) => ({ ...f, imageUrl: reader.result }));
+        reader.readAsDataURL(file);
+      };
+
+      return (
+        <div className="min-h-screen bg-gradient-to-b from-white to-gray-50 text-gray-900">
+          <Header onNav={setTab} active={tab} impact={impact} />
+
+          <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            {tab === "home" && <Home impact={impact} onStart={() => setTab("browse")} />}
+            {tab === "browse" && (
+              <Browse
+                items={filtered}
+                query={query}
+                setQuery={setQuery}
+                cat={cat}
+                setCat={setCat}
+                campusFilter={campusFilter}
+                setCampusFilter={setCampusFilter}
+                campuses={campuses}
+                sort={sort}
+                setSort={setSort}
+                onSelect={setSelected}
+              />
+            )}
+            {tab === "add" && (
+              <AddItem
+                form={form}
+                setForm={setForm}
+                onImage={(f) => onImage(f)}
+                onAdd={onAdd}
+              />
+            )}
+            {tab === "impact" && <Impact impact={impact} items={items} />}
+          </main>
+
+          {selected && (
+            <ItemModal item={selected} onClose={() => setSelected(null)} />
+          )}
+
+          <Footer />
+        </div>
+      );
+    }
+
+    function Header({ onNav, active, impact }) {
+      return (
+        <header className="sticky top-0 z-30 backdrop-blur bg-white/70 border-b border-gray-100">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center gap-4">
+            <div className="flex items-center gap-2">
+              <Logo />
+              <span className="font-extrabold tracking-tight text-lg">SwapCycle</span>
+            </div>
+            <nav className="ml-auto hidden sm:flex gap-2">
+              <NavBtn onClick={() => onNav('home')} active={active === 'home'}>Home</NavBtn>
+              <NavBtn onClick={() => onNav('browse')} active={active === 'browse'}>Browse</NavBtn>
+              <NavBtn onClick={() => onNav('add')} active={active === 'add'}>Add Item</NavBtn>
+              <NavBtn onClick={() => onNav('impact')} active={active === 'impact'}>Impact</NavBtn>
+            </nav>
+            <div className="ml-auto sm:ml-0">
+              <span className="inline-flex items-center gap-2 text-sm text-gray-600 bg-gray-100 px-3 py-1 rounded-full">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+                  <path d="M12 3v18M3 12h18" stroke="currentColor" strokeWidth="1.6" />
+                </svg>
+                <span className="font-semibold">{impact.items}</span> items swapped
+              </span>
+            </div>
+          </div>
+          <div className="sm:hidden px-4 pb-3 flex gap-2">
+            <SmallNav onNav={onNav} active={active} />
+          </div>
+        </header>
+      );
+    }
+
+    function NavBtn({ children, active, onClick }) {
+      return (
+        <button
+          className={cls("px-3 py-1.5 rounded-full text-sm transition", active ? "bg-gray-900 text-white" : "bg-gray-100 hover:bg-gray-200")}
+          onClick={onClick}
+        >
+          {children}
+        </button>
+      );
+    }
+
+    function SmallNav({ onNav, active }) {
+      const items = [
+        { key: "home", label: "Home" },
+        { key: "browse", label: "Browse" },
+        { key: "add", label: "Add" },
+        { key: "impact", label: "Impact" },
+      ];
+      return (
+        <div className="grid grid-cols-4 gap-2 w-full">
+          {items.map((i) => (
+            <button
+              key={i.key}
+              className={cls("px-3 py-2 rounded-xl text-sm", active === i.key ? "bg-gray-900 text-white" : "bg-gray-100")}
+              onClick={() => onNav(i.key)}
+            >
+              {i.label}
+            </button>
+          ))}
+        </div>
+      );
+    }
+
+    function Home({ impact, onStart }) {
+      return (
+        <section className="grid lg:grid-cols-2 gap-8 items-center">
+          <div>
+            <h1 className="text-3xl sm:text-4xl font-extrabold leading-tight tracking-tight">
+              Save money. Save the planet. <span className="text-gray-500">Swap with students.</span>
+            </h1>
+            <p className="text-gray-600 mt-3 max-w-xl">
+              SwapCycle helps students exchange textbooks, clothes, and gadgets instead of buying new. Join a global student-to-student circular economy and see your impact in real time.
+            </p>
+            <div className="flex gap-3 mt-6">
+              <a onClick={onStart} className="cursor-pointer inline-flex items-center gap-2 bg-gray-900 text-white px-5 py-3 rounded-2xl font-semibold shadow-sm hover:shadow">
+                Browse items
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+                  <path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" strokeWidth="1.6" />
+                </svg>
+              </a>
+              <a onClick={onStart} className="cursor-pointer inline-flex items-center gap-2 bg-gray-100 text-gray-900 px-5 py-3 rounded-2xl font-semibold hover:bg-gray-200">
+                See how it works
+              </a>
+            </div>
+            <div className="grid grid-cols-3 gap-4 mt-8">
+              <StatCard label="Items swapped" value={impact.items} />
+              <StatCard label="CO₂ avoided" value={`${impact.co2} kg`} sub="~2.5 kg/item (demo)" />
+              <StatCard label="Waste diverted" value={`${impact.waste} kg`} sub="~1.2 kg/item (demo)" />
+            </div>
+          </div>
+          <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6">
+            <div className="aspect-video rounded-2xl bg-gray-100 flex items-center justify-center">
+              <MockIllustration />
+            </div>
+            <ul className="mt-6 space-y-3 text-sm text-gray-700">
+              <li className="flex items-start gap-2"><Check /> List items you no longer need</li>
+              <li className="flex items-start gap-2"><Check /> Match with nearby students</li>
+              <li className="flex items-start gap-2"><Check /> Pick up on campus – no shipping</li>
+              <li className="flex items-start gap-2"><Check /> Track CO₂ & money saved</li>
+            </ul>
+          </div>
+        </section>
+      );
+    }
+
+    function Browse({ items, query, setQuery, cat, setCat, campusFilter, setCampusFilter, campuses, sort, setSort, onSelect }) {
+      return (
+        <section>
+          <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+            <div className="flex-1 flex gap-2">
+              <div className="relative flex-1">
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search books, clothes, electronics…"
+                  className="w-full px-4 py-3 rounded-2xl bg-white border border-gray-200 focus:outline-none focus:ring-2 focus:ring-gray-900"
+                />
+                <div className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+                    <path d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15Z" stroke="currentColor" strokeWidth="1.6"/>
+                  </svg>
+                </div>
+              </div>
+              <select value={sort} onChange={(e) => setSort(e.target.value)} className="px-3 py-3 rounded-2xl bg-white border border-gray-200">
+                <option value="newest">Newest</option>
+                <option value="az">A–Z</option>
+              </select>
+            </div>
+            <div className="flex gap-2">
+              <select value={cat} onChange={(e) => setCat(e.target.value)} className="px-3 py-3 rounded-2xl bg-white border border-gray-200">
+                <option>All</option>
+                {categories.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+              <select value={campusFilter} onChange={(e) => setCampusFilter(e.target.value)} className="px-3 py-3 rounded-2xl bg-white border border-gray-200">
+                {campuses.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 mt-6">
+            {items.length === 0 && (
+              <div className="sm:col-span-2 lg:col-span-3">
+                <EmptyState
+                  title="No matches yet"
+                  subtitle="Try a different search term or category."
+                />
+              </div>
+            )}
+            {items.map((i) => (
+              <ItemCard key={i.id} item={i} onSelect={() => onSelect(i)} />
+            ))}
+          </div>
+        </section>
+      );
+    }
+
+    function ItemCard({ item, onSelect }) {
+      return (
+        <article className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+          <div className="aspect-[4/3] bg-gray-100 flex items-center justify-center">
+            {item.image ? (
+              <img src={item.image} alt={item.title} className="w-full h-full object-cover" />
+            ) : (
+              <ItemPlaceholder />
+            )}
+          </div>
+          <div className="p-4">
+            <h3 className="font-semibold line-clamp-1">{item.title}</h3>
+            <p className="text-sm text-gray-600 line-clamp-2 mt-1">{item.description}</p>
+            <div className="flex flex-wrap gap-2 mt-3 text-xs">
+              <span className="px-2 py-1 rounded-full bg-gray-100">{item.category}</span>
+              <span className="px-2 py-1 rounded-full bg-gray-100">{item.condition}</span>
+              <span className="px-2 py-1 rounded-full bg-gray-100">{item.campus}</span>
+            </div>
+            <div className="mt-4 flex justify-between items-center">
+              <button onClick={onSelect} className="px-3 py-2 rounded-xl bg-gray-900 text-white text-sm font-semibold">View</button>
+              <span className="text-xs text-gray-500">{timeAgo(item.createdAt)}</span>
+            </div>
+          </div>
+        </article>
+      );
+    }
+
+    function ItemModal({ item, onClose }) {
+      const [message, setMessage] = useState("");
+      const [sent, setSent] = useState(false);
+      return (
+        <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/40">
+          <div className="max-w-lg w-full bg-white rounded-2xl shadow-xl overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-3 border-b">
+              <h3 className="font-semibold">{item.title}</h3>
+              <button onClick={onClose} className="p-2 rounded-lg hover:bg-gray-100" aria-label="Close">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+                  <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="1.6"/>
+                </svg>
+              </button>
+            </div>
+            <div className="p-5">
+              <div className="aspect-[4/3] bg-gray-100 rounded-xl flex items-center justify-center">
+                {item.image ? (
+                  <img src={item.image} alt={item.title} className="w-full h-full object-cover rounded-xl" />
+                ) : (
+                  <ItemPlaceholder />
+                )}
+              </div>
+              <p className="text-gray-700 mt-3">{item.description}</p>
+              <div className="flex flex-wrap gap-2 mt-3 text-xs">
+                <span className="px-2 py-1 rounded-full bg-gray-100">{item.category}</span>
+                <span className="px-2 py-1 rounded-full bg-gray-100">{item.condition}</span>
+                <span className="px-2 py-1 rounded-full bg-gray-100">{item.campus}</span>
+              </div>
+
+              <div className="mt-5">
+                <label className="text-sm font-medium">Send a message (demo)</label>
+                <textarea
+                  className="w-full mt-1 px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-gray-900"
+                  rows={3}
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  placeholder="Hi! Is this still available?"
+                />
+                <button
+                  onClick={() => setSent(true)}
+                  className="mt-2 px-4 py-2 bg-gray-900 text-white rounded-xl text-sm font-semibold"
+                >
+                  Send
+                </button>
+                {sent && (
+                  <p className="text-sm text-green-700 mt-2">
+                    ✅ Message queued (mock). In a real app this would notify the owner.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function AddItem({ form, setForm, onImage, onAdd }) {
+      return (
+        <section className="max-w-2xl">
+          <h2 className="text-2xl font-bold tracking-tight">Add an item</h2>
+          <p className="text-gray-600 mt-1">Give your things a second life. Fill out the form and list your item.</p>
+          <form onSubmit={onAdd} className="mt-6 space-y-4">
+            <div>
+              <label className="text-sm font-medium">Title</label>
+              <input
+                required
+                value={form.title}
+                onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+                className="w-full mt-1 px-4 py-3 rounded-2xl bg-white border border-gray-200 focus:outline-none focus:ring-2 focus:ring-gray-900"
+                placeholder="e.g., Statistics Textbook 2nd ed."
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">Description</label>
+              <textarea
+                value={form.description}
+                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                className="w-full mt-1 px-4 py-3 rounded-2xl bg-white border border-gray-200"
+                rows={4}
+                placeholder="Condition, pick-up location, swap preferences…"
+              />
+            </div>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className="text-sm font-medium">Category</label>
+                <select
+                  value={form.category}
+                  onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                  className="w-full mt-1 px-4 py-3 rounded-2xl bg-white border border-gray-200"
+                >
+                  {categories.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-sm font-medium">Condition</label>
+                <select
+                  value={form.condition}
+                  onChange={(e) => setForm((f) => ({ ...f, condition: e.target.value }))}
+                  className="w-full mt-1 px-4 py-3 rounded-2xl bg-white border border-gray-200"
+                >
+                  {['New', 'Like New', 'Very Good', 'Good', 'Fair'].map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className="text-sm font-medium">Campus</label>
+                <input
+                  value={form.campus}
+                  onChange={(e) => setForm((f) => ({ ...f, campus: e.target.value }))}
+                  className="w-full mt-1 px-4 py-3 rounded-2xl bg-white border border-gray-200"
+                  placeholder="e.g., ICMS Manly"
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium">Photo</label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => onImage(e.target.files?.[0])}
+                  className="w-full mt-1 block text-sm"
+                />
+              </div>
+            </div>
+            {form.imageUrl && (
+              <div className="mt-1">
+                <div className="text-sm text-gray-600 mb-1">Preview</div>
+                <img src={form.imageUrl} alt="Preview" className="w-full max-h-64 object-cover rounded-xl border" />
+              </div>
+            )}
+            <div className="pt-2">
+              <button type="submit" className="px-5 py-3 bg-gray-900 text-white rounded-2xl font-semibold">
+                Publish item
+              </button>
+            </div>
+          </form>
+        </section>
+      );
+    }
+
+    function Impact({ impact, items }) {
+      const [assumptionsOpen, setAssumptionsOpen] = useState(false);
+      return (
+        <section>
+          <h2 className="text-2xl font-bold tracking-tight">Impact Dashboard</h2>
+          <p className="text-gray-600 mt-1">These demo metrics estimate environmental and financial benefits of swapping instead of buying new.</p>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
+            <StatCard label="Items swapped" value={impact.items} sub="Unique listings in the demo" />
+            <StatCard label="CO₂ avoided" value={`${impact.co2} kg`} sub="~2.5 kg/item (assumption)" />
+            <StatCard label="Waste diverted" value={`${impact.waste} kg`} sub="~1.2 kg/item (assumption)" />
+            <StatCard label="Money saved" value={`$${impact.money}`} sub="~$15/item (assumption)" />
+          </div>
+
+          <div className="mt-8 bg-white rounded-2xl border border-gray-100 p-6">
+            <h3 className="font-semibold">Methodology (demo)</h3>
+            <p className="text-sm text-gray-700 mt-2">
+              Impact is estimated using simple average factors per item. For a real deployment, connect to lifecycle databases (e.g., DEFRA, Ecoinvent) and compute category-specific footprints.
+            </p>
+            <button onClick={() => setAssumptionsOpen((v) => !v)} className="mt-3 text-sm underline">
+              {assumptionsOpen ? "Hide details" : "Show assumptions"}
+            </button>
+            {assumptionsOpen && (
+              <ul className="list-disc pl-5 text-sm text-gray-700 mt-3 space-y-1">
+                <li>CO₂ avoided per item: 2.5 kg (placeholder)</li>
+                <li>Waste diverted per item: 1.2 kg (placeholder)</li>
+                <li>Money saved per item: $15 (placeholder)</li>
+                <li>No shipping emissions modeled (campus pick-up)</li>
+              </ul>
+            )}
+          </div>
+
+          <div className="mt-8">
+            <h3 className="font-semibold">How to scale globally</h3>
+            <ol className="list-decimal pl-5 text-sm text-gray-700 mt-2 space-y-1">
+              <li>Campus onboarding toolkit (QR posters, club partner guide, student union playbook)</li>
+              <li>Moderation & safety checklist (ID email domain, reporting flow, meeting in public areas)</li>
+              <li>Open API for impact reporting and federation across universities</li>
+              <li>Category-level impact factors per region (clothing, books, electronics, furniture)</li>
+            </ol>
+          </div>
+        </section>
+      );
+    }
+
+    function Footer() {
+      return (
+        <footer className="mt-16 border-t border-gray-100">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 text-sm text-gray-600 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Logo small />
+              <span>SwapCycle – student circular economy</span>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <a className="underline" href="#">Privacy (demo)</a>
+              <a className="underline" href="#">Terms (demo)</a>
+              <a className="underline" href="#">Contact (demo)</a>
+            </div>
+          </div>
+        </footer>
+      );
+    }
+
+    function Logo({ small }) {
+      return (
+        <div className={cls("rounded-xl bg-gray-900 text-white flex items-center justify-center", small ? "w-7 h-7" : "w-9 h-9")}
+          aria-label="SwapCycle logo"
+        >
+          <svg width={small ? 14 : 18} height={small ? 14 : 18} viewBox="0 0 24 24" fill="none" aria-hidden>
+            <path d="M7 7h7a3 3 0 0 1 3 3v7" stroke="currentColor" strokeWidth="1.8"/>
+            <path d="M10 17H7a3 3 0 0 1-3-3V7" stroke="currentColor" strokeWidth="1.8"/>
+            <path d="M15 7l-2-2m0 0 2-2m-2 2h2" stroke="currentColor" strokeWidth="1.5"/>
+            <path d="M9 17l2 2m0 0-2 2m2-2H9" stroke="currentColor" strokeWidth="1.5"/>
+          </svg>
+        </div>
+      );
+    }
+
+    function Check() {
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+          <path d="M20 6L9 17l-5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+      );
+    }
+
+    function ItemPlaceholder() {
+      return (
+        <div className="w-full h-full flex items-center justify-center text-gray-400">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden>
+            <path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z" stroke="currentColor" strokeWidth="1.5"/>
+            <path d="M4 16l4.5-4.5a2 2 0 0 1 2.8 0L20 20" stroke="currentColor" strokeWidth="1.5"/>
+            <circle cx="9" cy="9" r="1.2" fill="currentColor" />
+          </svg>
+        </div>
+      );
+    }
+
+    function MockIllustration() {
+      return (
+        <div className="p-6 text-gray-400 text-center">
+          <svg width="120" height="120" viewBox="0 0 24 24" fill="none" className="mx-auto" aria-hidden>
+            <path d="M7 17l-4-4 4-4" stroke="currentColor" strokeWidth="1.5"/>
+            <path d="M17 7l4 4-4 4" stroke="currentColor" strokeWidth="1.5"/>
+            <rect x="5" y="5" width="14" height="14" rx="3" stroke="currentColor" strokeWidth="1.5"/>
+          </svg>
+          <p className="mt-3 text-sm">Peer-to-peer swapping: books, clothing, electronics, and more.</p>
+        </div>
+      );
+    }
+
+    function timeAgo(ts) {
+      const diff = Math.max(0, Date.now() - ts);
+      const mins = Math.floor(diff / 60000);
+      if (mins < 60) return `${mins}m ago`;
+      const hours = Math.floor(mins / 60);
+      if (hours < 48) return `${hours}h ago`;
+      const days = Math.floor(hours / 24);
+      return `${days}d ago`;
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<SwapCycleApp />);
+  </script>
+</body>
+</html>
